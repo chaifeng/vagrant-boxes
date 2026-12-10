@@ -1,0 +1,130 @@
+name: Sync Vagrant Boxes
+
+on:
+  workflow_dispatch:
+    inputs:
+      boxes:
+        description: >-
+          Box name(s) to sync (e.g. chaifeng/ubuntu-24.04-docker-29.0.2).
+          Separate multiple with spaces or commas. Leave empty to sync all boxes in boxes.txt.
+        required: false
+        default: ""
+        type: string
+      force:
+        description: "Re-download and overwrite existing Release assets"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "Resolve box metadata only without downloading or uploading"
+        required: false
+        default: false
+        type: boolean
+      publish_pages:
+        description: "Rebuild and deploy GitHub Pages catalog after syncing"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      boxes: ${{ steps.resolve.outputs.boxes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build sync matrix
+        id: resolve
+        env:
+          INPUT_BOXES: ${{ inputs.boxes }}
+        run: |
+          matrix="$(python3 scripts/resolve_box.py matrix --boxes "${INPUT_BOXES}" --boxes-file boxes.txt)"
+          echo "Sync matrix: ${matrix}"
+          echo "boxes=${matrix}" >> "${GITHUB_OUTPUT}"
+
+  sync:
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        box: ${{ fromJson(needs.plan.outputs.boxes) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync ${{ matrix.box }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          BOX_SPEC: ${{ matrix.box }}
+          FORCE: ${{ inputs.force }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          repo_name="${GITHUB_REPOSITORY#*/}"
+          owner_lower="$(echo "${GITHUB_REPOSITORY%%/*}" | tr '[:upper:]' '[:lower:]')"
+          pages_base_url="https://${owner_lower}.github.io/${repo_name}"
+
+          args=(
+            --box "${BOX_SPEC}"
+            --repo "${GITHUB_REPOSITORY}"
+            --pages-base-url "${pages_base_url}"
+          )
+          if [[ "${FORCE}" == "true" ]]; then
+            args+=(--force)
+          fi
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            args+=(--dry-run)
+          fi
+
+          python3 scripts/sync_box.py "${args[@]}"
+
+  publish-pages:
+    needs: [sync]
+    if: ${{ !cancelled() && inputs.publish_pages && !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build catalog site from GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 scripts/build_pages.py \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pages-base-url "${{ steps.pages.outputs.base_url }}" \
+            --output _site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

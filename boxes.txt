@@ -1,0 +1,33 @@
+# Curated list of typical Vagrant boxes to mirror from HCP Vagrant Registry
+# Format: <registry>/<box> (or <box>, defaulting to chaifeng/<box>)
+# Legacy *-arm64 sibling boxes are automatically merged into the base box release.
+
+# Debian
+chaifeng/debian-9.8-docker-19.03
+chaifeng/debian-10-docker-19.03
+chaifeng/debian-11-docker-23.0.3
+chaifeng/debian-11-docker-24.0.5
+chaifeng/debian-12-docker-24.0.5
+chaifeng/debian-12-docker-26.1.1
+chaifeng/debian-12-docker-27.3.1
+chaifeng/debian-12-docker-28.3.1
+chaifeng/debian-12-docker-29.0.2
+chaifeng/debian-13-docker-28.3.1
+chaifeng/debian-13-docker-29.0.2
+
+# Ubuntu LTS
+chaifeng/ubuntu-14.04-docker-18.06
+chaifeng/ubuntu-16.04-docker-18.09
+chaifeng/ubuntu-16.04-docker-19.03
+chaifeng/ubuntu-18.04-docker-18.09
+chaifeng/ubuntu-18.04-docker-19.03.13
+chaifeng/ubuntu-20.04-docker-19.03.13
+chaifeng/ubuntu-20.04-docker-20.10.17
+chaifeng/ubuntu-22.04-docker-20.10.17
+chaifeng/ubuntu-22.04-docker-23.0.3
+chaifeng/ubuntu-22.04-docker-24.0.5
+chaifeng/ubuntu-22.04-docker-26.1.1
+chaifeng/ubuntu-24.04-docker-26.1.1
+chaifeng/ubuntu-24.04-docker-27.3.1
+chaifeng/ubuntu-24.04-docker-28.3.1
+chaifeng/ubuntu-24.04-docker-29.0.2
