@@ -10,6 +10,13 @@ on:
         required: false
         default: ""
         type: string
+      providers:
+        description: >-
+          Optional provider filter (e.g. parallels,virtualbox,vmware_desktop,vmware_fusion).
+          Leave empty to sync all providers under GitHub's 2 GiB asset limit.
+        required: false
+        default: ""
+        type: string
       force:
         description: "Re-download and overwrite existing Release assets"
         required: false
@@ -67,6 +74,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           BOX_SPEC: ${{ matrix.box }}
+          PROVIDERS: ${{ inputs.providers }}
           FORCE: ${{ inputs.force }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
@@ -79,6 +87,9 @@ jobs:
             --repo "${GITHUB_REPOSITORY}"
             --pages-base-url "${pages_base_url}"
           )
+          if [[ -n "${PROVIDERS}" ]]; then
+            args+=(--providers "${PROVIDERS}")
+          fi
           if [[ "${FORCE}" == "true" ]]; then
             args+=(--force)
           fi

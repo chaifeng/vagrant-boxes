@@ -31,3 +31,26 @@ chaifeng/ubuntu-24.04-docker-26.1.1
 chaifeng/ubuntu-24.04-docker-27.3.1
 chaifeng/ubuntu-24.04-docker-28.3.1
 chaifeng/ubuntu-24.04-docker-29.0.2
+
+# Diverse OSes (arm64 + Parallels priority)
+bento/freebsd-14
+gutehall/nixos24-11
+wesdemos/arch-arm
+hbsmith/al2023
+bento/opensuse-leap-16.0
+bento/fedora-43
+bento/almalinux-10
+bento/rockylinux-10
+bento/centos-stream-10
+bento/oraclelinux-9
+bento/debian-13
+
+# Diverse OSes (BSD family, Gentoo, Devuan, Alpine)
+generic/openbsd7
+generic/netbsd9
+generic/dragonflybsd6
+generic/hardenedbsd13
+generic/gentoo
+generic/devuan5
+cloud-image/alpine-3.24
+generic/alpine319

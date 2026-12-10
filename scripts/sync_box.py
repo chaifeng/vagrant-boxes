@@ -315,6 +315,18 @@ def build_release_notes(
             f"{format_size(sz)} | `{asset['source_box']}` (`{asset['source_version']}`) | {short_sha} |"
         )
 
+    skipped_oversized = resolved.get("skipped_oversized") or []
+    if skipped_oversized:
+        skipped_desc = ", ".join(
+            f"`{a['provider']}/{a['arch']}` ({format_size(a['size'])})" for a in skipped_oversized
+        )
+        lines.extend(
+            [
+                "",
+                f"> Note: Skipped oversized provider asset(s) exceeding GitHub Releases' 2 GiB limit: {skipped_desc}.",
+            ]
+        )
+
     lines.extend(
         [
             "",
@@ -330,11 +342,60 @@ def sync_box(
     repo: str,
     pages_base_url: str,
     default_registry: str = DEFAULT_REGISTRY,
+    providers_filter: set[str] | None = None,
     force: bool = False,
     dry_run: bool = False,
 ) -> None:
     resolved = resolve_box(box_spec, default_registry=default_registry)
     tag = resolved["tag"]
+
+    if providers_filter:
+        resolved["assets"] = [a for a in resolved["assets"] if a["provider"] in providers_filter]
+        if not resolved["assets"]:
+            raise LookupError(
+                f"Box '{resolved['name']}' has no assets matching providers: {sorted(providers_filter)}"
+            )
+
+    # Filter out individual assets that exceed GitHub Releases' 2 GiB single-file limit
+    skipped_oversized: list[dict[str, Any]] = []
+    valid_assets: list[dict[str, Any]] = []
+    for asset in resolved["assets"]:
+        if asset["size"] >= MAX_GITHUB_ASSET_BYTES:
+            skipped_oversized.append(asset)
+        else:
+            valid_assets.append(asset)
+
+    if skipped_oversized:
+        for asset in skipped_oversized:
+            print(
+                f"WARNING: Skipping {asset['asset_name']} ({format_size(asset['size'])}) — "
+                "exceeds GitHub Releases 2 GiB single-file limit.",
+                file=sys.stderr,
+                flush=True,
+            )
+
+    if not valid_assets:
+        raise RuntimeError(
+            f"Box '{resolved['name']}' has no assets under GitHub Releases 2 GiB single-file limit."
+        )
+
+    # Recompute default_architecture per remaining provider in case an arch was filtered out
+    arches_by_provider: dict[str, set[str]] = {}
+    for asset in valid_assets:
+        arches_by_provider.setdefault(asset["provider"], set()).add(asset["arch"])
+    for asset in valid_assets:
+        prov_arches = arches_by_provider[asset["provider"]]
+        if len(prov_arches) == 1:
+            asset["default_architecture"] = True
+        else:
+            asset["default_architecture"] = (
+                asset["arch"] == "amd64"
+                or ("amd64" not in prov_arches and asset["arch"] == sorted(prov_arches)[0])
+            )
+
+    resolved["assets"] = valid_assets
+    resolved["skipped_oversized"] = skipped_oversized
+
     print(
         f"Resolved {resolved['name']} -> tag={tag}, version={resolved['version']}, "
         f"{len(resolved['assets'])} asset(s):",
@@ -346,11 +407,6 @@ def sync_box(
             f"from {asset['source_box']}@{asset['source_version']} [{asset['provider']}/{asset['raw_arch']}]",
             flush=True,
         )
-        if asset["size"] >= MAX_GITHUB_ASSET_BYTES:
-            raise RuntimeError(
-                f"Asset {asset['asset_name']} is {format_size(asset['size'])}, "
-                "which exceeds GitHub Releases 2 GiB single-file limit."
-            )
 
     if dry_run:
         print("Dry-run mode enabled; skipping download and upload.")
@@ -469,15 +525,23 @@ def main() -> int:
         help="GitHub Pages base URL serving catalog JSON files.",
     )
     parser.add_argument("--default-registry", default=DEFAULT_REGISTRY)
+    parser.add_argument(
+        "--providers",
+        default="",
+        help="Optional comma/space-separated provider filter (e.g. parallels,virtualbox,vmware_desktop).",
+    )
     parser.add_argument("--force", action="store_true", help="Re-download and overwrite existing assets.")
     parser.add_argument("--dry-run", action="store_true", help="Resolve only without downloading/uploading.")
     args = parser.parse_args()
+
+    providers_filter = {p for p in re.split(r"[\s,]+", args.providers.strip()) if p} or None
 
     sync_box(
         box_spec=args.box,
         repo=args.repo,
         pages_base_url=args.pages_base_url,
         default_registry=args.default_registry,
+        providers_filter=providers_filter,
         force=args.force,
         dry_run=args.dry_run,
     )
